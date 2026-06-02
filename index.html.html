@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>點石學旅 - 試上課表現與回饋報告產生器</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons (for UI decorations) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+  
+  <style>
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #f1f5f9;
+      color: #1e293b;
+    }
+    
+    /* A4 規格設定 (96 DPI 下約為 794px x 1123px) */
+    .a4-page {
+      width: 210mm;
+      height: 297mm;
+      padding: 18mm 20mm;
+      background: white;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+      margin: 0 auto 30px auto;
+      position: relative;
+      box-sizing: border-box;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* 編輯模式下的虛線提示 */
+    .editable-field {
+      border-bottom: 1px dashed #cbd5e1;
+      padding: 2px 4px;
+      transition: all 0.2s;
+    }
+    .editable-field:hover {
+      background-color: #f8fafc;
+      border-bottom-color: #1a405c;
+      cursor: text;
+    }
+    .editable-field:focus {
+      outline: none;
+      background-color: #f1f5f9;
+      border-bottom: 2px solid #1a405c;
+      border-radius: 4px;
+    }
+
+    /* 列印專用樣式 */
+    @media print {
+      body {
+        background-color: white;
+        padding: 0;
+        margin: 0;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .a4-page {
+        margin: 0;
+        box-shadow: none;
+        page-break-after: always;
+        width: 210mm;
+        height: 297mm;
+        padding: 15mm 15mm; /* 列印時稍微縮小邊距防止溢出 */
+      }
+      /* 列印時強制顯示色彩與背景圖 */
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+    }
+
+    /* 品牌特定色彩 (使用點石學旅定稿的深沉靛藍與質感奶油金) */
+    .bg-lumen-navy { background-color: #1a405c; }
+    .text-lumen-navy { color: #1a405c; }
+    .border-lumen-navy { border-color: #1a405c; }
+    
+    .bg-lumen-gold { background-color: #c5a880; }
+    .text-lumen-gold { color: #c5a880; }
+    .border-lumen-gold { border-color: #c5a880; }
+
+    /* 滑桿自訂樣式 */
+    .slider-thumb::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #1a405c;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 min-h-screen pb-20">
+
+  <!-- 頂部操作列 (不列印) -->
+  <div class="no-print bg-slate-900 text-white py-4 px-6 sticky top-0 z-50 shadow-md flex flex-wrap justify-between items-center gap-4">
+    <div class="flex items-center gap-3">
+      <!-- 頂部控制列的小 Logo -->
+      <div class="w-10 h-10 bg-white rounded-full flex items-center justify-center text-lumen-navy font-black text-xl">石</div>
+      <div>
+        <h1 class="font-bold text-lg">LUMENSTONE 點石學旅</h1>
+        <p class="text-xs text-slate-400">試上課表現與回饋報告編輯系統 (A4直式版)</p>
+      </div>
+    </div>
+    
+    <div class="flex items-center gap-2 flex-wrap">
+      <button onclick="prefillSampleData()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm font-medium transition flex items-center gap-2">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> 填入範例資料
+      </button>
+      <button onclick="resetForm()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded text-sm font-medium transition flex items-center gap-2">
+        <i class="fa-solid fa-rotate"></i> 重置表單
+      </button>
+      <button onclick="generateShareLink()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 rounded text-sm font-bold transition flex items-center gap-2 text-white shadow-lg">
+        <i class="fa-solid fa-share-nodes"></i> 產生專屬分享連結
+      </button>
+      <button onclick="window.print()" class="px-5 py-2 bg-amber-600 hover:bg-amber-500 rounded text-sm font-bold transition flex items-center gap-2 text-white">
+        <i class="fa-solid fa-file-pdf"></i> 列印 / 另存 PDF
+      </button>
+    </div>
+  </div>
+
+  <div class="max-w-[1200px] mx-auto px-4 py-8 flex flex-col lg:flex-row gap-8 justify-center items-start">
+    
+    <!-- 側邊動態數值調整面板 (不列印) -->
+    <div class="no-print w-full lg:w-80 bg-white rounded-xl p-6 shadow-md border border-slate-200 sticky top-24">
+      <h2 class="font-bold text-lg text-lumen-navy border-b pb-3 mb-4 flex items-center gap-2">
+        <i class="fa-solid fa-sliders text-lumen-gold"></i> 雷達圖數值微調
+      </h2>
+      
+      <!-- 數學滑桿組 -->
+      <div class="mb-6">
+        <h3 class="font-bold text-sm text-slate-500 mb-3 bg-slate-100 px-2 py-1 rounded">數學科指標 (1 - 5 分)</h3>
+        <div class="space-y-3">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span>觀念理解度</span>
+              <span id="v_m_1" class="font-bold text-lumen-navy">4</span>
+            </div>
+            <input type="range" min="1" max="5" step="1" value="4" id="range_m_1" oninput="updateScore('math', 'understanding', this.value, 'v_m_1')" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer slider-thumb">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span>運算精準度</span>
+              <span id="v_m_2" class="font-bold text-lumen-navy">3</span>
+            </div>
+            <input type="range" min="1" max="5" step="1" value="3" id="range_m_2" oninput="updateScore('math', 'precision', this.value, 'v_m_2')" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer slider-thumb">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span>應用題拆解</span>
+              <span id="v_m_3" class="font-bold text-lumen-navy">4</span>
+            </div>
+            <input type="range" min="1" max="5" step="1" value="4" id="range_m_3" oninput="updateScore('math', 'application', this.value, 'v_m_3')" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer slider-thumb">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span>數感建立</span>
+              <span id="v_m_4" class="font-bold text-lumen-navy">3</span>
+            </div>
+            <input type="range" min="1" max="5" step="1" value="3" id="range_m_4" oninput="updateScore('math', 'numberSense', this.value, 'v_m_4')" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer slider-thumb">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span>解題策略</span>
+              <span id="v_m_5" class="font-bold text-lumen-navy">4</span>
+            </div>
+            <input type="range" min="1" max="5" step="1" value="4" id="range_m_5" oninput="updateScore('math', 'strategy', this.value, 'v_m_5')" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer slider-thumb">
+          </div>
+        </div>
+      </div>
+
+      <!-- 英文滑桿組 -->
+      <div>
+        <h3 class="font-bold text-sm text-slate-500 mb-3 bg-slate-100 px-2 py-1 rounded">英文科指標 (1 - 5 分)</h3>
+        <div class="space-y-3">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span>發音與字彙</span>
+              <span id="v_e_1" class="font-bold text-lumen-navy">4</span>
+            </div>
+            <input type="range" min="1" max="5" step="1" value="4" id="range_e_1" oninput="updateScore('english', 'phonics', this.value, 'v_e_1')" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer slider-thumb">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span>文法與句型</span>
+              <span id="v_e_2" class="font-bold text-lumen-navy">3</span>
+            </div>
+            <input type="range" min="1" max="5" step="1" value="3" id="range_e_2" oninput="updateScore('english', 'grammar', this.value, 'v_e_2')" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer slider-thumb">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span>閱讀與理解</span>
+              <span id="v_e_3" class="font-bold text-lumen-navy">4</span>
+            </div>
+            <input type="range" min="1" max="5" step="1" value="4" id="range_e_3" oninput="updateScore('english', 'reading', this.value, 'v_e_3')" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer slider-thumb">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span>聽力理解</span>
+              <span id="v_e_4" class="font-bold text-lumen-navy">3</span>
+            </div>
+            <input type="range" min="1" max="5" step="1" value="3" id="range_e_4" oninput="updateScore('english', 'listening', this.value, 'v_e_4')" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer slider-thumb">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span>寫作表達</span>
+              <span id="v_e_5" class="font-bold text-lumen-navy">3</span>
+            </div>
+            <input type="range" min="1" max="5" step="1" value="3" id="range_e_5" oninput="updateScore('english', 'writing', this.value, 'v_e_5')" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer slider-thumb">
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-6 pt-4 border-t text-[11px] text-slate-400 space-y-1">
+        <p><i class="fa-solid fa-circle-info"></i> 點擊右側 A4 紙張上的文字可直接修改。</p>
+        <p><i class="fa-solid fa-share-nodes"></i> 使用分享連結，可以直接儲存、傳送特定學生資料！</p>
+        <p><i class="fa-solid fa-print"></i> 列印時，建議設定為「無邊距」或「儲存為 PDF」。</p>
+      </div>
+    </div>
+
+    <!-- A4 紙張預覽容器 -->
+    <div id="pages-container" class="flex flex-col items-center">
+      
+      <!-- ================= PAGE 1 ================= -->
+      <div class="a4-page" id="page-1">
+        <!-- 頂部 Header -->
+        <div>
+          <div class="flex justify-between items-center border-b-2 border-lumen-navy pb-4">
+            <div class="flex items-center gap-4">
+              <!-- 點石學旅定稿 LOGO -->
+              <div class="relative flex flex-col items-center justify-center bg-[#1a405c] p-2 rounded-2xl shadow-sm w-[96px] h-[96px] shrink-0">
+                <svg viewBox="0 0 100 100" class="w-12 h-12" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <!-- 左側山峰石型線條 -->
+                  <path d="M40.5,61.5 C40.5,61.5 50.5,33.5 58.5,33.5 C64.5,33.5 68.5,38.5 68.5,43.5" stroke="#fbf9f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <!-- 右側向外延伸石形弧線 -->
+                  <path d="M51.5,61.5 L74.5,61.5 C74.5,61.5 71.5,50.5 74.5,44.5 C75.5,42.5 78.5,39.5 78.5,39.5" stroke="#fbf9f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <!-- 內部重疊山岩波線 -->
+                  <path d="M51.5,61.5 C51.5,61.5 58.5,44.5 68.5,41.5 C72.5,40.5 74.5,40.5 74.5,40.5" stroke="#fbf9f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <!-- 右上角四角星芒 -->
+                  <path d="M78.5,29 C78.5,29 78.5,34 83.5,34 C83.5,34 78.5,34 78.5,39 C78.5,39 78.5,34 73.5,34 C73.5,34 78.5,34 78.5,29 Z" fill="#fbf9f2"/>
+                </svg>
+                <!-- 品牌英文字 -->
+                <span class="text-[7.5px] font-black text-white tracking-[0.2em] mt-1 uppercase scale-90">Lumenstone</span>
+                <!-- 品牌中文字 -->
+                <span class="text-[5px] text-[#c5a880] font-medium tracking-[0.05em] scale-[0.85] whitespace-nowrap mt-0.5">點石學旅 ✦ 留遊學</span>
+              </div>
+              <div>
+                <h1 class="text-2xl font-black text-lumen-navy tracking-widest">點石書屋試上課</h1>
+                <p class="text-xs font-bold text-lumen-gold uppercase tracking-wider">LUMENSTONE · 學生課堂表現與教師回饋</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 副標題 -->
+          <div class="my-4 text-center">
+            <p class="text-sm font-semibold text-slate-600 tracking-wider">學習狀況觀察與能力解析 &amp; 未來學習規劃建議</p>
+          </div>
+
+          <!-- 學生基本資料 Grid -->
+          <div class="grid grid-cols-3 gap-y-3 gap-x-4 bg-slate-50 p-4 rounded-lg border border-slate-200 mb-6 text-sm">
+            <div class="flex items-center">
+              <span class="font-bold text-lumen-navy w-16 shrink-0">學生姓名:</span>
+              <span contenteditable="true" id="stu_name" class="editable-field w-full">請輸入</span>
+            </div>
+            <div class="flex items-center col-span-2">
+              <span class="font-bold text-lumen-navy w-16 shrink-0">就讀學校:</span>
+              <span contenteditable="true" id="stu_school" class="editable-field w-full">請輸入</span>
+            </div>
+            <div class="flex items-center">
+              <span class="font-bold text-lumen-navy w-16 shrink-0">年 級:</span>
+              <span contenteditable="true" id="stu_grade" class="editable-field w-full">請輸入</span>
+            </div>
+            <div class="flex items-center">
+              <span class="font-bold text-lumen-navy w-16 shrink-0">科 目:</span>
+              <span contenteditable="true" id="stu_subject" class="editable-field w-full">請輸入</span>
+            </div>
+            <div class="flex items-center">
+              <span class="font-bold text-lumen-navy w-16 shrink-0">授課教師:</span>
+              <span contenteditable="true" id="stu_teacher" class="editable-field w-full">請輸入</span>
+            </div>
+            <div class="flex items-center col-span-3">
+              <span class="font-bold text-lumen-navy w-16 shrink-0">上課日期:</span>
+              <span contenteditable="true" id="stu_date" class="editable-field w-full">2026年 月 日</span>
+            </div>
+          </div>
+
+          <!-- 課堂學習狀態觀察 -->
+          <div class="mb-6">
+            <div class="bg-lumen-navy text-white px-3 py-2 rounded-t-md font-bold text-sm tracking-widest flex items-center gap-2">
+              <i class="fa-solid fa-chart-line"></i> 課堂學習狀態觀察
+            </div>
+            <table class="w-full text-xs border-collapse border border-slate-200">
+              <thead>
+                <tr class="bg-slate-100">
+                  <th class="border border-slate-200 p-2 text-left w-32">觀察項目</th>
+                  <th class="border border-slate-200 p-2 text-left w-72">學生課堂行為表現 (點擊可勾選)</th>
+                  <th class="border border-slate-200 p-2 text-left">課堂具體觀察紀錄與評語</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">
+                <!-- 專注力表現 -->
+                <tr>
+                  <td class="border border-slate-200 p-3 font-semibold text-lumen-navy bg-slate-50">
+                    <div class="flex items-center gap-1">
+                      <i class="fa-solid fa-bullseye text-amber-500"></i>
+                      <span>專注力表現</span>
+                    </div>
+                  </td>
+                  <td class="border border-slate-200 p-3 space-y-2">
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_focus_1')">
+                      <span id="c_focus_1" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>全程能保持高度專注與眼神互動</span>
+                    </div>
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_focus_2')">
+                      <span id="c_focus_2" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>後半段稍有分心，但經引導能立刻拉回</span>
+                    </div>
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_focus_3')">
+                      <span id="c_focus_3" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>容易受到干擾，需頻繁問答維持注意力</span>
+                    </div>
+                  </td>
+                  <td class="border border-slate-200 p-3 align-top" rowspan="5">
+                    <div contenteditable="true" id="obs_comments" class="editable-field h-full min-h-[350px] outline-none text-slate-600 leading-relaxed">
+                      請在此輸入對該學生的具體課堂行為觀察與評語紀錄...
+                    </div>
+                  </td>
+                </tr>
+                <!-- 互動與發問 -->
+                <tr>
+                  <td class="border border-slate-200 p-3 font-semibold text-lumen-navy bg-slate-50">
+                    <div class="flex items-center gap-1">
+                      <i class="fa-solid fa-comments text-amber-500"></i>
+                      <span>互動與發問</span>
+                    </div>
+                  </td>
+                  <td class="border border-slate-200 p-3 space-y-2">
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_inter_1')">
+                      <span id="c_inter_1" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>反應敏捷，一經點撥便能舉一反三</span>
+                    </div>
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_inter_2')">
+                      <span id="c_inter_2" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>步調穩健，依循標準步驟能正確解題/讀誦</span>
+                    </div>
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_inter_3')">
+                      <span id="c_inter_3" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>對新概念理解較慢，需多次說明講解</span>
+                    </div>
+                  </td>
+                </tr>
+                <!-- 吸收與反應 -->
+                <tr>
+                  <td class="border border-slate-200 p-3 font-semibold text-lumen-navy bg-slate-50">
+                    <div class="flex items-center gap-1">
+                      <i class="fa-solid fa-lightbulb text-amber-500"></i>
+                      <span>吸收與反應</span>
+                    </div>
+                  </td>
+                  <td class="border border-slate-200 p-3 space-y-2">
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_abs_1')">
+                      <span id="c_abs_1" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>積極主動，會主動提出問題與思考盲點</span>
+                    </div>
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_abs_2')">
+                      <span id="c_abs_2" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>互動良好，能準確回答老師提出的問題</span>
+                    </div>
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_abs_3')">
+                      <span id="c_abs_3" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>較為內向害羞，多流於被動聆聽與抄寫</span>
+                    </div>
+                  </td>
+                </tr>
+                <!-- 學習態度 -->
+                <tr>
+                  <td class="border border-slate-200 p-3 font-semibold text-lumen-navy bg-slate-50">
+                    <div class="flex items-center gap-1">
+                      <i class="fa-solid fa-book-open text-amber-500"></i>
+                      <span>學習態度</span>
+                    </div>
+                  </td>
+                  <td class="border border-slate-200 p-3 space-y-2">
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_att_1')">
+                      <span id="c_att_1" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>學習企圖心強，不畏懼挑戰難題/生字</span>
+                    </div>
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_att_2')">
+                      <span id="c_att_2" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>配合度高，能完成老師的課堂指令</span>
+                    </div>
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_att_3')">
+                      <span id="c_att_3" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>面對挫折較易氣餒，需多予鼓勵</span>
+                    </div>
+                  </td>
+                </tr>
+                <!-- 同學互動情況 -->
+                <tr>
+                  <td class="border border-slate-200 p-3 font-semibold text-lumen-navy bg-slate-50">
+                    <div class="flex items-center gap-1">
+                      <i class="fa-solid fa-users text-amber-500"></i>
+                      <span>同學互動情況</span>
+                    </div>
+                  </td>
+                  <td class="border border-slate-200 p-3 space-y-2">
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_peer_1')">
+                      <span id="c_peer_1" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>相處融洽，互動良好，且不影響課堂秩序</span>
+                    </div>
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_peer_2')">
+                      <span id="c_peer_2" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>相處情形一般</span>
+                    </div>
+                    <div class="flex items-start gap-1 cursor-pointer hover:bg-slate-50 p-0.5 rounded" onclick="toggleCheckbox('c_peer_3')">
+                      <span id="c_peer_3" class="text-lumen-navy font-bold mr-1">☐</span>
+                      <span>上課與同學互動過甚，已影響秩序需教師提醒</span>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 教師總評 -->
+          <div class="mb-6">
+            <div class="bg-lumen-navy text-white px-3 py-2 rounded-t-md font-bold text-sm tracking-widest flex items-center gap-2">
+              <i class="fa-solid fa-clipboard-user"></i> 教師總評
+            </div>
+            <div class="border border-slate-200 p-4 rounded-b-md text-xs min-h-[140px] leading-relaxed">
+              <div contenteditable="true" id="overall_feedback" class="editable-field h-full outline-none text-slate-600">
+                【綜合表現評語】:<br>
+                學生今天在課堂上的整體學習表現良好。理解力不錯，對於新觀念的吸收速度頗快。唯專注力在後半段略有下滑，可經由趣味互動式問答重新拉回注意力。建議未來學習能多注重邏輯脈絡的建構，加強題目拆解的訓練。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 頁尾 -->
+        <div class="border-t border-slate-200 pt-3 flex justify-between items-center text-[10px] text-slate-400">
+          <span>點石書屋試上課教師回饋報告</span>
+          <div class="flex items-center gap-1 text-lumen-navy font-bold">
+            <span class="w-5 h-5 bg-lumen-navy text-white rounded-full flex items-center justify-center">1</span>
+          </div>
+        </div>
+      </div>
+
+
+      <!-- ================= PAGE 2 (MATH) ================= -->
+      <div class="a4-page" id="page-2">
+        <div>
+          <!-- Header -->
+          <div class="flex justify-between items-center border-b-2 border-lumen-navy pb-4 mb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-8 h-8 bg-lumen-navy rounded-full flex items-center justify-center text-white font-bold text-sm">數</div>
+              <div>
+                <h1 class="text-xl font-black text-lumen-navy tracking-widest">數學科核心能力指標</h1>
+                <p class="text-[10px] font-bold text-lumen-gold uppercase tracking-wider">Mathematics core indicators</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 上半部：雷達圖 + 指標評估 -->
+          <div class="grid grid-cols-12 gap-4 mb-4">
+            <!-- 左側雷達圖區域 -->
+            <div class="col-span-5 flex flex-col items-center justify-center border border-slate-100 rounded-lg p-3 bg-slate-50">
+              <h3 class="text-xs font-bold text-lumen-navy mb-2 tracking-wider">數學學習維度剖析</h3>
+              <!-- Radar Chart SVG Container -->
+              <div class="relative w-full aspect-square max-w-[170px]" id="math_radar_container">
+                <!-- Javascript will render dynamically here -->
+              </div>
+              <!-- 雷達圖圖例 -->
+              <div class="flex gap-3 mt-2 text-[10px] justify-center">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-[#1a405c] rounded"></span>優異</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-[#f59e0b] rounded"></span>良好</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-[#94a3b8] rounded"></span>待加強</span>
+              </div>
+            </div>
+
+            <!-- 右側指標評估表格 -->
+            <div class="col-span-7">
+              <table class="w-full text-[11px] border-collapse border border-slate-200">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-700">
+                    <th class="border border-slate-200 p-1.5 text-center w-16">指標</th>
+                    <th class="border border-slate-200 p-1.5 text-center w-14">評估層級</th>
+                    <th class="border border-slate-200 p-1.5 text-left">試上課現況觀察指標</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <!-- 觀念理解度 -->
+                  <tr>
+                    <td class="border border-slate-200 p-2 font-bold text-center text-lumen-navy bg-slate-50" rowspan="3">觀念理解度</td>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-blue-50 transition" onclick="selectLevel('math', 'understanding', 5)">
+                      <span id="ml_und_5" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">優</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">能理解公式背後的邏輯，並非死背。</td>
+                  </tr>
+                  <tr>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-amber-50 transition" onclick="selectLevel('math', 'understanding', 3)">
+                      <span id="ml_und_3" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">良</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">能套用公式解基本題，但面對變形題容易混淆。</td>
+                  </tr>
+                  <tr>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-rose-50 transition" onclick="selectLevel('math', 'understanding', 1)">
+                      <span id="ml_und_1" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">待</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">基本定義模糊，跨章節觀念容易前後錯置。</td>
+                  </tr>
+
+                  <!-- 運算精準度 -->
+                  <tr>
+                    <td class="border border-slate-200 p-2 font-bold text-center text-lumen-navy bg-slate-50" rowspan="3">運算精準度</td>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-blue-50 transition" onclick="selectLevel('math', 'precision', 5)">
+                      <span id="ml_pre_5" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">優</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">計算步驟快且穩定，極少出現筆誤或低級錯誤。</td>
+                  </tr>
+                  <tr>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-amber-50 transition" onclick="selectLevel('math', 'precision', 3)">
+                      <span id="ml_pre_3" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">良</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">運算邏輯正確，但偶爾因正負號、九九乘法粗心失分。</td>
+                  </tr>
+                  <tr>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-rose-50 transition" onclick="selectLevel('math', 'precision', 1)">
+                      <span id="ml_pre_1" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">待</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">計算過程混亂、字跡潦草，經常在多步驟運算中卡關。</td>
+                  </tr>
+
+                  <!-- 應用題拆解 -->
+                  <tr>
+                    <td class="border border-slate-200 p-2 font-bold text-center text-lumen-navy bg-slate-50" rowspan="3">應用題拆解</td>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-blue-50 transition" onclick="selectLevel('math', 'application', 5)">
+                      <span id="ml_app_5" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">優</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">能精準圈選題幹關鍵字，並快速將文字轉化為算式。</td>
+                  </tr>
+                  <tr>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-amber-50 transition" onclick="selectLevel('math', 'application', 3)">
+                      <span id="ml_app_3" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">良</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">能看懂題意，但面對條件繁複的題目，列式易有漏洞。</td>
+                  </tr>
+                  <tr>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-rose-50 transition" onclick="selectLevel('math', 'application', 1)">
+                      <span id="ml_app_1" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">待</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">面對長篇文字題容易放棄，抓不到題目的數學核心。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 針對性調整與教學對策 -->
+          <div class="mb-4">
+            <div class="bg-lumen-navy text-white px-3 py-1.5 rounded-t-md font-bold text-xs tracking-widest flex items-center gap-2">
+              <i class="fa-solid fa-graduation-cap"></i> 針對性調整與教學對策 (數學科)
+            </div>
+            <div class="border border-slate-200 p-3 rounded-b-md text-xs min-h-[140px] leading-relaxed">
+              <div contenteditable="true" id="math_strategies" class="editable-field h-full outline-none text-slate-600">
+                【教學對策】：<br>
+                1. 觀念建構：加強定義背後的直觀圖像理解，減少死記公式，多從實例引導其推導過程。<br>
+                2. 運算精準度訓練：建立良好的計算草稿書寫習慣，落實直式運算中的位數對齊與進位標記，每題完成後進行快速驗算。<br>
+                3. 應用題策略：指導「圈關鍵字」與「繪製線段圖」兩大工具，幫助其將抽象文字視覺化、具體化。
+              </div>
+            </div>
+          </div>
+
+          <!-- 未來課程規劃建議 -->
+          <div class="mb-4">
+            <div class="bg-lumen-navy text-white px-3 py-1.5 rounded-t-md font-bold text-xs tracking-widest flex items-center gap-2">
+              <i class="fa-solid fa-map"></i> 未來課程規劃建議 (數學科)
+            </div>
+            <div class="border border-slate-200 p-3 rounded-b-md text-xs min-h-[140px] leading-relaxed">
+              <div contenteditable="true" id="math_future_plan" class="editable-field h-full outline-none text-slate-600">
+                【未來規劃建議】：<br>
+                • 階段一 (1-2個月)：針對當前單元弱點進行補強，加強基本題型的熟練度，並建立計算錯誤記錄本。<br>
+                • 階段二 (3-4個月)：導入中等難度的變形應用題，開始訓練獨立思考與多步驟思維分解，逐步脫離模板化公式套用。<br>
+                • 階段三 (5個月以上)：挑戰高階思考題、邏輯推理訓練，進一步提升解題速度與思考靈活度。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 頁尾 -->
+        <div class="border-t border-slate-200 pt-3 flex justify-between items-center text-[10px] text-slate-400">
+          <span>點石書屋試上課教師回饋報告</span>
+          <div class="flex items-center gap-1 text-lumen-navy font-bold">
+            <span class="w-5 h-5 bg-lumen-navy text-white rounded-full flex items-center justify-center">2</span>
+          </div>
+        </div>
+      </div>
+
+
+      <!-- ================= PAGE 3 (ENGLISH) ================= -->
+      <div class="a4-page" id="page-3">
+        <div>
+          <!-- Header -->
+          <div class="flex justify-between items-center border-b-2 border-lumen-navy pb-4 mb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-8 h-8 bg-lumen-navy rounded-full flex items-center justify-center text-white font-bold text-sm">英</div>
+              <div>
+                <h1 class="text-xl font-black text-lumen-navy tracking-widest">英文科核心指標能力評估</h1>
+                <p class="text-[10px] font-bold text-lumen-gold uppercase tracking-wider">English core indicators</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 上半部：雷達圖 + 指標評估 -->
+          <div class="grid grid-cols-12 gap-4 mb-4">
+            <!-- 左側雷達圖區域 -->
+            <div class="col-span-5 flex flex-col items-center justify-center border border-slate-100 rounded-lg p-3 bg-slate-50">
+              <h3 class="text-xs font-bold text-lumen-navy mb-2 tracking-wider">英文學習維度剖析</h3>
+              <!-- Radar Chart SVG Container -->
+              <div class="relative w-full aspect-square max-w-[170px]" id="eng_radar_container">
+                <!-- Javascript will render dynamically here -->
+              </div>
+              <!-- 雷達圖圖例 -->
+              <div class="flex gap-3 mt-2 text-[10px] justify-center">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-[#1a405c] rounded"></span>優異</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-[#f59e0b] rounded"></span>良好</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-[#94a3b8] rounded"></span>待加強</span>
+              </div>
+            </div>
+
+            <!-- 右側指標評估表格 -->
+            <div class="col-span-7">
+              <table class="w-full text-[11px] border-collapse border border-slate-200">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-700">
+                    <th class="border border-slate-200 p-1.5 text-center w-16">指標</th>
+                    <th class="border border-slate-200 p-1.5 text-center w-14">評估層級</th>
+                    <th class="border border-slate-200 p-1.5 text-left">試上課現況觀察指標</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <!-- 發音與字彙 -->
+                  <tr>
+                    <td class="border border-slate-200 p-2 font-bold text-center text-lumen-navy bg-slate-50" rowspan="3">發音與字彙</td>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-blue-50 transition" onclick="selectLevel('english', 'phonics', 5)">
+                      <span id="el_pho_5" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">優</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">自然發音規則熟練，能靠音節拼讀陌生單字。</td>
+                  </tr>
+                  <tr>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-amber-50 transition" onclick="selectLevel('english', 'phonics', 3)">
+                      <span id="el_pho_3" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">良</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">已具備一定單字量，但背誦較依賴字母順序死背。</td>
+                  </tr>
+                  <tr>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-rose-50 transition" onclick="selectLevel('english', 'phonics', 1)">
+                      <span id="el_pho_1" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">待</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">發音規則不熟，經常出現拼字漏字母或讀音錯置。</td>
+                  </tr>
+
+                  <!-- 文法與句型 -->
+                  <tr>
+                    <td class="border border-slate-200 p-2 font-bold text-center text-lumen-navy bg-slate-50" rowspan="3">文法與句型</td>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-blue-50 transition" onclick="selectLevel('english', 'grammar', 5)">
+                      <span id="el_gra_5" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">優</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">能完全掌握文法概念，做題時不易混淆，且能舉一反三。</td>
+                  </tr>
+                  <tr>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-amber-50 transition" onclick="selectLevel('english', 'grammar', 3)">
+                      <span id="el_gra_3" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">良</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">能大致理解文法規則，但做題時易忽略細節導致出錯。</td>
+                  </tr>
+                  <tr>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-rose-50 transition" onclick="selectLevel('english', 'grammar', 1)">
+                      <span id="el_gra_1" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">待</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">文法概念理解不完全，做題時常與其他概念混淆。</td>
+                  </tr>
+
+                  <!-- 閱讀與理解 -->
+                  <tr>
+                    <td class="border border-slate-200 p-2 font-bold text-center text-lumen-navy bg-slate-50" rowspan="3">閱讀與理解</td>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-blue-50 transition" onclick="selectLevel('english', 'reading', 5)">
+                      <span id="el_rea_5" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">優</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">閱讀有耐心，能從上下文精準推敲段落意思與文章主旨。</td>
+                  </tr>
+                  <tr>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-amber-50 transition" onclick="selectLevel('english', 'reading', 3)">
+                      <span id="el_rea_3" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">良</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">能讀懂中短篇文章，但若遇到生字較多則容易卡住放棄。</td>
+                  </tr>
+                  <tr>
+                    <td class="border border-slate-200 p-1 text-center cursor-pointer hover:bg-rose-50 transition" onclick="selectLevel('english', 'reading', 1)">
+                      <span id="el_rea_1" class="w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold">待</span>
+                    </td>
+                    <td class="border border-slate-200 p-1.5 text-slate-600 leading-snug">缺乏長篇閱讀耐心，常因逐字翻譯而抓不到文章核心。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 針對性調整與教學對策 -->
+          <div class="mb-4">
+            <div class="bg-lumen-navy text-white px-3 py-1.5 rounded-t-md font-bold text-xs tracking-widest flex items-center gap-2">
+              <i class="fa-solid fa-graduation-cap"></i> 針對性調整與教學對策 (英文科)
+            </div>
+            <div class="border border-slate-200 p-3 rounded-b-md text-xs min-h-[140px] leading-relaxed">
+              <div contenteditable="true" id="eng_strategies" class="editable-field h-full outline-none text-slate-600">
+                【教學對策】：<br>
+                1. 發音與拼字系統化：加強 Phonics（自然發音）系統學習，重溫音節拆解觀念，教導其「聽音辨字、看字讀音」的能力，而非一味死背字母順序。<br>
+                2. 句型鷹架：課堂多提供情境對話模板，以漸進式填空與造句練習加強文法規則，避免在句型架構中產生挫折感。<br>
+                3. 精準閱讀引導：帶領分析段落主旨結構（Topic Sentence），練習找出核心關鍵字與段落核心句，減少對大量陌生字彙的翻譯依賴。
+              </div>
+            </div>
+          </div>
+
+          <!-- 未來課程規劃建議 -->
+          <div class="mb-4">
+            <div class="bg-lumen-navy text-white px-3 py-1.5 rounded-t-md font-bold text-xs tracking-widest flex items-center gap-2">
+              <i class="fa-solid fa-map"></i> 未來課程規劃建議 (英文科)
+            </div>
+            <div class="border border-slate-200 p-3 rounded-b-md text-xs min-h-[140px] leading-relaxed">
+              <div contenteditable="true" id="eng_future_plan" class="editable-field h-full outline-none text-slate-600">
+                【未來規劃建議】：<br>
+                • 階段一 (1-2個月)：針對發音漏洞進行高頻單字、常用自然發音規則重組複習，確保拼字正確度顯著上升。<br>
+                • 階段二 (3-4個月)：加入基礎文法句型與情境式中短片聽寫。引導進行中短篇故事閱讀，建立不查字典推測字詞的能力。<br>
+                • 階段三 (5個月以上)：安排專屬長文閱讀理解、進階文法句型挑戰，以及加入基礎口語/寫作輸出練習，建構聽說讀寫全方位素養。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 頁尾 -->
+        <div class="border-t border-slate-200 pt-3 flex justify-between items-center text-[10px] text-slate-400">
+          <span>點石書屋試上課教師回饋報告</span>
+          <div class="flex items-center gap-1 text-lumen-navy font-bold">
+            <span class="w-5 h-5 bg-lumen-navy text-white rounded-full flex items-center justify-center">3</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 自訂分享連結 Modal (不列印) -->
+  <div id="share_modal" class="no-print fixed inset-0 bg-black bg-opacity-50 z-[100] flex items-center justify-center hidden">
+    <div class="bg-white rounded-xl p-6 max-w-md w-full mx-4 shadow-2xl border border-slate-200">
+      <h3 class="font-bold text-lg text-lumen-navy mb-2 flex items-center gap-2">
+        <i class="fa-solid fa-circle-check text-green-500"></i> 分享連結已產生！
+      </h3>
+      <p class="text-xs text-slate-500 mb-4">您可以將此連結複製並傳送給其他老師、家長或自行保存。點擊此連結將會完整還原您目前的編輯畫面！</p>
+      
+      <div class="flex gap-2 mb-4">
+        <input type="text" id="share_url_input" readonly class="bg-slate-50 border border-slate-300 rounded px-3 py-2 text-xs w-full focus:outline-none focus:border-lumen-navy text-slate-600">
+        <button onclick="copyToClipboard()" class="bg-lumen-navy hover:bg-slate-700 text-white font-semibold text-xs px-4 py-2 rounded shrink-0 transition">
+          複製連結
+        </button>
+      </div>
+      
+      <div class="flex justify-end">
+        <button onclick="closeShareModal()" class="text-xs font-semibold text-slate-400 hover:text-slate-600 px-4 py-2">
+          關閉
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 雷達圖狀態值
+    const scores = {
+      math: {
+        understanding: 4,
+        precision: 3,
+        application: 4,
+        numberSense: 3,
+        strategy: 4
+      },
+      english: {
+        phonics: 4,
+        grammar: 3,
+        reading: 4,
+        listening: 3,
+        writing: 3
+      }
+    };
+
+    const mathAxes = ['觀念理解度', '運算精準度', '應用題拆解', '數感建立', '解題策略'];
+    const engAxes = ['發音與字彙', '文法與句型', '閱讀與理解', '聽力理解', '寫作表達'];
+
+    // 初始化與重渲染雷達圖
+    function renderRadar(subject, containerId, currentScores, axes) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+
+      const size = 170;
+      const center = size / 2;
+      const maxVal = 5;
+      const radius = 60; 
+
+      let svgHTML = `<svg width="${size}" height="${size}" class="overflow-visible">`;
+
+      for (let level = 1; level <= maxVal; level++) {
+        const currentR = (radius / maxVal) * level;
+        let points = [];
+        for (let i = 0; i < 5; i++) {
+          const angle = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+          const x = center + currentR * Math.cos(angle);
+          const y = center + currentR * Math.sin(angle);
+          points.push(`${x},${y}`);
+        }
+        svgHTML += `<polygon points="${points.join(' ')}" fill="none" stroke="#e2e8f0" stroke-width="1" />`;
+      }
+
+      for (let i = 0; i < 5; i++) {
+        const angle = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+        const outerX = center + radius * Math.cos(angle);
+        const outerY = center + radius * Math.sin(angle);
+        
+        svgHTML += `<line x1="${center}" y1="${center}" x2="${outerX}" y2="${outerY}" stroke="#e2e8f0" stroke-width="1" />`;
+        
+        let textAnchor = 'middle';
+        let dy = '0.35em';
+        let extraX = 0;
+        let extraY = 0;
+
+        if (Math.cos(angle) > 0.1) {
+          textAnchor = 'start';
+          extraX = 6;
+        } else if (Math.cos(angle) < -0.1) {
+          textAnchor = 'end';
+          extraX = -6;
+        }
+        
+        if (Math.sin(angle) > 0.5) {
+          dy = '1em';
+        } else if (Math.sin(angle) < -0.5) {
+          dy = '-0.5em';
+        }
+
+        svgHTML += `<text x="${outerX + extraX}" y="${outerY + extraY}" text-anchor="${textAnchor}" dy="${dy}" fill="#475569" font-size="8px" font-weight="bold">${axes[i]}</text>`;
+      }
+
+      const scoreKeys = Object.keys(currentScores);
+      let dataPoints = [];
+      for (let i = 0; i < 5; i++) {
+        const val = currentScores[scoreKeys[i]];
+        const currentR = (radius / maxVal) * val;
+        const angle = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+        const x = center + currentR * Math.cos(angle);
+        const y = center + currentR * Math.sin(angle);
+        dataPoints.push(`${x},${y}`);
+      }
+      
+      svgHTML += `<polygon points="${dataPoints.join(' ')}" fill="rgba(26, 64, 92, 0.25)" stroke="#1a405c" stroke-width="2" />`;
+
+      for (let i = 0; i < 5; i++) {
+        const val = currentScores[scoreKeys[i]];
+        const currentR = (radius / maxVal) * val;
+        const angle = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+        const x = center + currentR * Math.cos(angle);
+        const y = center + currentR * Math.sin(angle);
+        svgHTML += `<circle cx="${x}" cy="${y}" r="3.5" fill="#c5a880" stroke="#1a405c" stroke-width="1.5" />`;
+      }
+
+      svgHTML += `</svg>`;
+      container.innerHTML = svgHTML;
+    }
+
+    // 點擊表單中「優良待」按鈕更新
+    function selectLevel(subject, aspect, score) {
+      scores[subject][aspect] = score;
+      
+      let sliderId = '';
+      let textId = '';
+      if (subject === 'math') {
+        if (aspect === 'understanding') { sliderId = 'range_m_1'; textId = 'ml_und_'; document.getElementById('v_m_1').innerText = score; }
+        else if (aspect === 'precision') { sliderId = 'range_m_2'; textId = 'ml_pre_'; document.getElementById('v_m_2').innerText = score; }
+        else if (aspect === 'application') { sliderId = 'range_m_3'; textId = 'ml_app_'; document.getElementById('v_m_3').innerText = score; }
+      } else {
+        if (aspect === 'phonics') { sliderId = 'range_e_1'; textId = 'el_pho_'; document.getElementById('v_e_1').innerText = score; }
+        else if (aspect === 'grammar') { sliderId = 'range_e_2'; textId = 'el_gra_'; document.getElementById('v_e_2').innerText = score; }
+        else if (aspect === 'reading') { sliderId = 'range_e_3'; textId = 'el_rea_'; document.getElementById('v_e_3').innerText = score; }
+      }
+
+      if (sliderId) {
+        document.getElementById(sliderId).value = score;
+      }
+
+      const levels = [1, 3, 5];
+      levels.forEach(lvl => {
+        const targetId = `${textId}${lvl}`;
+        const el = document.getElementById(targetId);
+        if (el) {
+          if (lvl === score) {
+            if (score === 5) {
+              el.className = "w-4 h-4 rounded-full bg-blue-600 text-white inline-flex items-center justify-center text-[9px] font-bold border border-blue-700 shadow-sm";
+            } else if (score === 3) {
+              el.className = "w-4 h-4 rounded-full bg-amber-500 text-white inline-flex items-center justify-center text-[9px] font-bold border border-amber-600 shadow-sm";
+            } else {
+              el.className = "w-4 h-4 rounded-full bg-rose-500 text-white inline-flex items-center justify-center text-[9px] font-bold border border-rose-600 shadow-sm";
+            }
+          } else {
+            el.className = "w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold text-slate-400 bg-white";
+          }
+        }
+      });
+
+      renderAllCharts();
+    }
+
+    // 側邊滑桿改變觸發更新
+    function updateScore(subject, key, val, textId) {
+      scores[subject][key] = parseInt(val);
+      document.getElementById(textId).innerText = val;
+      
+      let levelToSelect = 1;
+      if (val >= 4) levelToSelect = 5;
+      else if (val >= 2.5) levelToSelect = 3;
+      
+      let tableAspect = '';
+      if (subject === 'math') {
+        if (key === 'understanding') tableAspect = 'understanding';
+        if (key === 'precision') tableAspect = 'precision';
+        if (key === 'application') tableAspect = 'application';
+      } else {
+        if (key === 'phonics') tableAspect = 'phonics';
+        if (key === 'grammar') tableAspect = 'grammar';
+        if (key === 'reading') tableAspect = 'reading';
+      }
+
+      if (tableAspect) {
+        let prefix = subject === 'math' ? 'ml_' : 'el_';
+        let aspectPrefix = '';
+        if (tableAspect === 'understanding') aspectPrefix = 'und_';
+        else if (tableAspect === 'precision') aspectPrefix = 'pre_';
+        else if (tableAspect === 'application') aspectPrefix = 'app_';
+        else if (tableAspect === 'phonics') aspectPrefix = 'pho_';
+        else if (tableAspect === 'grammar') aspectPrefix = 'gra_';
+        else if (tableAspect === 'reading') aspectPrefix = 'rea_';
+
+        const levels = [1, 3, 5];
+        levels.forEach(lvl => {
+          const targetId = `${prefix}${aspectPrefix}${lvl}`;
+          const el = document.getElementById(targetId);
+          if (el) {
+            if (lvl === levelToSelect) {
+              if (levelToSelect === 5) el.className = "w-4 h-4 rounded-full bg-blue-600 text-white inline-flex items-center justify-center text-[9px] font-bold border border-blue-700 shadow-sm";
+              else if (levelToSelect === 3) el.className = "w-4 h-4 rounded-full bg-amber-500 text-white inline-flex items-center justify-center text-[9px] font-bold border border-amber-600 shadow-sm";
+              else el.className = "w-4 h-4 rounded-full bg-rose-500 text-white inline-flex items-center justify-center text-[9px] font-bold border border-rose-600 shadow-sm";
+            } else {
+              el.className = "w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold text-slate-400 bg-white";
+            }
+          }
+        });
+      }
+
+      renderAllCharts();
+    }
+
+    function renderAllCharts() {
+      renderRadar('math', 'math_radar_container', scores.math, mathAxes);
+      renderRadar('english', 'eng_radar_container', scores.english, engAxes);
+    }
+
+    // 核取方塊點擊切換
+    function toggleCheckbox(id) {
+      const el = document.getElementById(id);
+      if (el.innerText === '☐') {
+        el.innerText = '☑';
+        el.classList.add('text-amber-500');
+      } else {
+        el.innerText = '☐';
+        el.classList.remove('text-amber-500');
+      }
+    }
+
+    // 填入範例資料
+    function prefillSampleData() {
+      document.getElementById('stu_name').innerText = '陳小杰';
+      document.getElementById('stu_school').innerText = '建國國民小學';
+      document.getElementById('stu_grade').innerText = '四年級';
+      document.getElementById('stu_subject').innerText = '數英雙科試上課';
+      document.getElementById('stu_teacher').innerText = '林睿哲老師';
+      document.getElementById('stu_date').innerText = '2026年 6月 2日';
+
+      // 清除全部勾選後重打勾
+      const checkBoxes = ['c_focus_1', 'c_focus_2', 'c_focus_3', 'c_inter_1', 'c_inter_2', 'c_inter_3', 'c_abs_1', 'c_abs_2', 'c_abs_3', 'c_att_1', 'c_att_2', 'c_att_3', 'c_peer_1', 'c_peer_2', 'c_peer_3'];
+      checkBoxes.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.innerText = '☐'; el.classList.remove('text-amber-500'); }
+      });
+
+      document.getElementById('c_focus_2').innerText = '☑'; document.getElementById('c_focus_2').classList.add('text-amber-500');
+      document.getElementById('c_inter_1').innerText = '☑'; document.getElementById('c_inter_1').classList.add('text-amber-500');
+      document.getElementById('c_abs_2').innerText = '☑'; document.getElementById('c_abs_2').classList.add('text-amber-500');
+      document.getElementById('c_att_2').innerText = '☑'; document.getElementById('c_att_2').classList.add('text-amber-500');
+      document.getElementById('c_peer_1').innerText = '☑'; document.getElementById('c_peer_1').classList.add('text-amber-500');
+
+      document.getElementById('obs_comments').innerHTML = `陳同學在今天試上課前半段表現出非常濃厚的學習興趣，專注度良好。眼神互動頻繁，對於老師提出的邏輯問題能夠在第一時間快速回饋。<br><br>不過，上課進入到後半段(約第45分鐘後)，由於開始進行大量多步驟計算題型，陳同學的專注力稍顯下滑，手邊不自覺會旋轉原子筆或眼神有些渙散。經林老師即時插入趣味的「幾何謎題」問答後，便能立刻把注意力拉回來並順利完成當堂的核心指令。同學互動相處極為融洽友善。`;
+
+      selectLevel('math', 'understanding', 5);
+      selectLevel('math', 'precision', 3);
+      selectLevel('math', 'application', 5);
+      updateScore('math', 'numberSense', 4, 'v_m_4');
+      updateScore('math', 'strategy', 3, 'v_m_5');
+
+      selectLevel('english', 'phonics', 3);
+      selectLevel('english', 'grammar', 3);
+      selectLevel('english', 'reading', 5);
+      updateScore('english', 'listening', 4, 'v_e_4');
+      updateScore('english', 'writing', 3, 'v_e_5');
+    }
+
+    // 重設表單
+    function resetForm() {
+      document.getElementById('stu_name').innerText = '請輸入';
+      document.getElementById('stu_school').innerText = '請輸入';
+      document.getElementById('stu_grade').innerText = '請輸入';
+      document.getElementById('stu_subject').innerText = '請輸入';
+      document.getElementById('stu_teacher').innerText = '請輸入';
+      document.getElementById('stu_date').innerText = '2026年  月  日';
+
+      const checkBoxes = ['c_focus_1', 'c_focus_2', 'c_focus_3', 'c_inter_1', 'c_inter_2', 'c_inter_3', 'c_abs_1', 'c_abs_2', 'c_abs_3', 'c_att_1', 'c_att_2', 'c_att_3', 'c_peer_1', 'c_peer_2', 'c_peer_3'];
+      checkBoxes.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.innerText = '☐';
+          el.classList.remove('text-amber-500');
+        }
+      });
+
+      document.getElementById('obs_comments').innerText = '請在此輸入對該學生的具體課堂行為觀察與評語紀錄...';
+
+      const aspects = ['understanding', 'precision', 'application', 'numberSense', 'strategy'];
+      aspects.forEach((asp, idx) => {
+        scores.math[asp] = 3;
+        const sliderValId = `v_m_${idx+1}`;
+        if (document.getElementById(sliderValId)) document.getElementById(sliderValId).innerText = '3';
+        const sliderObj = document.getElementById(`range_m_${idx+1}`);
+        if (sliderObj) sliderObj.value = 3;
+      });
+
+      const engAspects = ['phonics', 'grammar', 'reading', 'listening', 'writing'];
+      engAspects.forEach((asp, idx) => {
+        scores.english[asp] = 3;
+        const sliderValId = `v_e_${idx+1}`;
+        if (document.getElementById(sliderValId)) document.getElementById(sliderValId).innerText = '3';
+        const sliderObj = document.getElementById(`range_e_${idx+1}`);
+        if (sliderObj) sliderObj.value = 3;
+      });
+
+      const levelElements = [
+        'ml_und_1', 'ml_und_3', 'ml_und_5',
+        'ml_pre_1', 'ml_pre_3', 'ml_pre_5',
+        'ml_app_1', 'ml_app_3', 'ml_app_5',
+        'el_pho_1', 'el_pho_3', 'el_pho_5',
+        'el_gra_1', 'el_gra_3', 'el_gra_5',
+        'el_rea_1', 'el_rea_3', 'el_rea_5'
+      ];
+      levelElements.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.className = "w-4 h-4 rounded-full border border-slate-300 inline-flex items-center justify-center text-[9px] font-bold text-slate-400 bg-white";
+        }
+      });
+
+      renderAllCharts();
+      window.location.hash = ''; // 清除 URL hash
+    }
+
+    // ==========================================
+    // ✦ 獨創技術：無伺服器 URL 數據打包與還原 ✦
+    // ==========================================
+
+    // 打包目前畫面上的所有資料產生專屬連結
+    function generateShareLink() {
+      // 1. 抓取所有編輯欄位的數值與 HTML 內容
+      const stateData = {
+        meta: {
+          name: document.getElementById('stu_name').innerText,
+          school: document.getElementById('stu_school').innerText,
+          grade: document.getElementById('stu_grade').innerText,
+          subject: document.getElementById('stu_subject').innerText,
+          teacher: document.getElementById('stu_teacher').innerText,
+          date: document.getElementById('stu_date').innerText
+        },
+        checks: {},
+        richText: {
+          obs_comments: document.getElementById('obs_comments').innerHTML,
+          overall_feedback: document.getElementById('overall_feedback').innerHTML,
+          math_strategies: document.getElementById('math_strategies').innerHTML,
+          math_future_plan: document.getElementById('math_future_plan').innerHTML,
+          eng_strategies: document.getElementById('eng_strategies').innerHTML,
+          eng_future_plan: document.getElementById('eng_future_plan').innerHTML
+        },
+        scores: scores
+      };
+
+      // 儲存打勾狀態
+      const checkBoxes = ['c_focus_1', 'c_focus_2', 'c_focus_3', 'c_inter_1', 'c_inter_2', 'c_inter_3', 'c_abs_1', 'c_abs_2', 'c_abs_3', 'c_att_1', 'c_att_2', 'c_att_3', 'c_peer_1', 'c_peer_2', 'c_peer_3'];
+      checkBoxes.forEach(id => {
+        stateData.checks[id] = document.getElementById(id).innerText;
+      });
+
+      // 2. 轉為 JSON 並用 Base64 安全編碼（支持中文字元安全轉換）
+      try {
+        const jsonStr = JSON.stringify(stateData);
+        const base64Str = btoa(unescape(encodeURIComponent(jsonStr)));
+        
+        // 3. 組合出專屬分享網址
+        const shareUrl = `${window.location.origin}${window.location.pathname}#data=${base64Str}`;
+        
+        // 4. 顯示 Modal 提示視窗
+        document.getElementById('share_url_input').value = shareUrl;
+        document.getElementById('share_modal').classList.remove('hidden');
+      } catch (err) {
+        console.error("編碼發生錯誤: ", err);
+      }
+    }
+
+    // 從網址解包資料並還原至畫面上
+    function loadStateFromUrl() {
+      const hash = window.location.hash;
+      if (!hash.startsWith('#data=')) return;
+
+      try {
+        const base64Str = hash.replace('#data=', '');
+        const jsonStr = decodeURIComponent(escape(atob(base64Str)));
+        const data = JSON.parse(jsonStr);
+
+        if (!data) return;
+
+        // 1. 還原基本資料
+        if (data.meta) {
+          document.getElementById('stu_name').innerText = data.meta.name || '';
+          document.getElementById('stu_school').innerText = data.meta.school || '';
+          document.getElementById('stu_grade').innerText = data.meta.grade || '';
+          document.getElementById('stu_subject').innerText = data.meta.subject || '';
+          document.getElementById('stu_teacher').innerText = data.meta.teacher || '';
+          document.getElementById('stu_date').innerText = data.meta.date || '';
+        }
+
+        // 2. 還原打勾狀態
+        if (data.checks) {
+          Object.keys(data.checks).forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+              const checked = data.checks[id];
+              el.innerText = checked;
+              if (checked === '☑') {
+                el.classList.add('text-amber-500');
+              } else {
+                el.classList.remove('text-amber-500');
+              }
+            }
+          });
+        }
+
+        // 3. 還原文字區塊
+        if (data.richText) {
+          Object.keys(data.richText).forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = data.richText[id] || '';
+          });
+        }
+
+        // 4. 還原分數
+        if (data.scores) {
+          // 深度拷貝數值
+          Object.keys(data.scores.math).forEach(k => {
+            scores.math[k] = data.scores.math[k];
+          });
+          Object.keys(data.scores.english).forEach(k => {
+            scores.english[k] = data.scores.english[k];
+          });
+
+          // 更新滑桿的 value 與顯示數值
+          const mathKeys = ['understanding', 'precision', 'application', 'numberSense', 'strategy'];
+          mathKeys.forEach((k, idx) => {
+            const v = scores.math[k];
+            const textEl = document.getElementById(`v_m_${idx+1}`);
+            if (textEl) textEl.innerText = v;
+            const sliderEl = document.getElementById(`range_m_${idx+1}`);
+            if (sliderEl) sliderEl.value = v;
+          });
+
+          const engKeys = ['phonics', 'grammar', 'reading', 'listening', 'writing'];
+          engKeys.forEach((k, idx) => {
+            const v = scores.english[k];
+            const textEl = document.getElementById(`v_e_${idx+1}`);
+            if (textEl) textEl.innerText = v;
+            const sliderEl = document.getElementById(`range_e_${idx+1}`);
+            if (sliderEl) sliderEl.value = v;
+          });
+
+          // 手動觸發一下表格高亮圓圈
+          selectLevel('math', 'understanding', scores.math.understanding);
+          selectLevel('math', 'precision', scores.math.precision);
+          selectLevel('math', 'application', scores.math.application);
+
+          selectLevel('english', 'phonics', scores.english.phonics);
+          selectLevel('english', 'grammar', scores.english.grammar);
+          selectLevel('english', 'reading', scores.english.reading);
+        }
+
+        renderAllCharts();
+      } catch (err) {
+        console.error("解碼還原發生錯誤: ", err);
+      }
+    }
+
+    // 關閉 Modal
+    function closeShareModal() {
+      document.getElementById('share_modal').classList.add('hidden');
+    }
+
+    // 複製連結到剪貼簿 (遵循 iFrame 安全相容性的複製作法)
+    function copyToClipboard() {
+      const copyText = document.getElementById('share_url_input');
+      copyText.select();
+      copyText.setSelectionRange(0, 99999); // 手機端相容
+
+      try {
+        // 使用 document.execCommand 確保在 iframe 內也能百分之百複製成功
+        document.execCommand('copy');
+        
+        // 複製成功提示
+        const btn = event.target;
+        const originalText = btn.innerText;
+        btn.innerText = '已複製！';
+        btn.classList.remove('bg-lumen-navy');
+        btn.classList.add('bg-green-600');
+        
+        setTimeout(() => {
+          btn.innerText = originalText;
+          btn.classList.add('bg-lumen-navy');
+          btn.classList.remove('bg-green-600');
+        }, 2000);
+      } catch (err) {
+        console.error("複製失敗：", err);
+      }
+    }
+
+    // 啟動加載
+    window.onload = function() {
+      // 優先檢查是否有網址參數，若有則直接解包
+      if (window.location.hash.startsWith('#data=')) {
+        loadStateFromUrl();
+      } else {
+        // 無參數則載入預設值
+        renderAllCharts();
+        selectLevel('math', 'understanding', 4);
+        selectLevel('math', 'precision', 3);
+        selectLevel('math', 'application', 4);
+        selectLevel('english', 'phonics', 4);
+        selectLevel('english', 'grammar', 3);
+        selectLevel('english', 'reading', 4);
+      }
+    };
+
+    // 監聽網址 Hash 改變，方便使用者重新點入連結時能即時重整
+    window.onhashchange = function() {
+      if (window.location.hash.startsWith('#data=')) {
+        loadStateFromUrl();
+      }
+    };
+  </script>
+</body>
+</html>
